@@ -17,7 +17,8 @@ from unittest.mock import patch
 import ci_client as client
 
 
-IDENTITY = {'repository': 'lexmount/example', 'pull_number': 12,
+REPOSITORY = 'lexmount/example'
+IDENTITY = {'repository_id': '42', 'pull_number': 12,
             'head_sha': 'a' * 40, 'base_sha': 'b' * 40, 'base_ref': 'main'}
 RECEIPT = {'schema': client.SCHEMA, 'request_id': client.request_id(IDENTITY), **IDENTITY}
 ACK = {**RECEIPT, 'state': 'accepted', 'contract_version': 2, 'durable': True,
@@ -195,11 +196,11 @@ class TransportTests(unittest.TestCase):
                  'pull_request': {'number': IDENTITY['pull_number'], 'state': 'open',
                  'user': {'login': 'pr-author', 'id': 42}, 'body': 'original-event-body-marker',
                  'head': {'sha': IDENTITY['head_sha']}, 'base': {'sha': IDENTITY['base_sha'],
-                 'ref': IDENTITY['base_ref'], 'repo': {'full_name': IDENTITY['repository']}}}}
+                 'ref': IDENTITY['base_ref'], 'repo': {'full_name': REPOSITORY, 'id': 42}}}}
         with tempfile.TemporaryDirectory() as directory, self.gateway(['disconnect', 'ok']) as requests:
             event_file = Path(directory) / 'event.json'
             event_file.write_text(json.dumps(event))
-            env = {'GITHUB_EVENT_NAME': 'pull_request_target', 'GITHUB_REPOSITORY': IDENTITY['repository'],
+            env = {'GITHUB_EVENT_NAME': 'pull_request_target', 'GITHUB_REPOSITORY': REPOSITORY, 'GITHUB_REPOSITORY_ID': '42',
                    'GITHUB_EVENT_PATH': str(event_file), 'OCR_CI_TOKEN': 'secret-not-for-logs',
                    'GITHUB_RUN_ID': '123', 'GITHUB_RUN_ATTEMPT': '2'}
             with patch.dict(os.environ, env, clear=True), contextlib.redirect_stdout(io.StringIO()) as output, patch.object(client.time, 'sleep'):

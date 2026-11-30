@@ -15,7 +15,7 @@ import urllib.error
 import urllib.request
 
 BASE_URL = 'https://n8n.cross.lexmount.cn/webhook/'
-SCHEMA = 'ocr-ci/v1'
+SCHEMA = 'ocr-ci/v2'
 WAIT_STATES = {'accepted', 'dispatching', 'queued', 'running', 'retrying'}
 FAIL_STATES = {'failed', 'cancelled', 'superseded'}
 TIMEOUT = 90
@@ -78,14 +78,20 @@ def coordinates(event, env):
     if type(number) is not int or number <= 0 or pull.get('state') != 'open':
         raise ReviewError('An open pull request is required.')
     base = pull.get('base', {})
-    if base.get('repo', {}).get('full_name', '').lower() != repo.lower():
+    base_repo = base.get('repo', {})
+    if base_repo.get('full_name', '').lower() != repo.lower():
         raise ReviewError('Pull request base repository does not match the workflow repository.')
+    repository_id = env.get('GITHUB_REPOSITORY_ID', '')
+    if not re.fullmatch(r'[1-9][0-9]{0,18}', repository_id):
+        raise ReviewError('Missing valid GitHub repository ID.')
+    if type(base_repo.get('id')) is not int or str(base_repo['id']) != repository_id:
+        raise ReviewError('Pull request base repository ID does not match the workflow repository ID.')
     head_sha, base_sha = pull.get('head', {}).get('sha', ''), base.get('sha', '')
     if not all(re.fullmatch('[0-9a-f]{40}', s) for s in [head_sha, base_sha]):
         raise ReviewError('Missing immutable PR head/base SHA.')
     if not isinstance(base.get('ref'), str) or not base['ref']:
         raise ReviewError('Missing PR base branch.')
-    return {'repository': repo.lower(), 'pull_number': number, 'head_sha': head_sha,
+    return {'repository_id': repository_id, 'pull_number': number, 'head_sha': head_sha,
             'base_sha': base_sha, 'base_ref': base['ref']}
 
 
@@ -205,7 +211,7 @@ def post(path, payload, token, deadline):
     raise ReviewError('OCR gateway remains unavailable after bounded retries; re-run this workflow.', 'gateway_retries_exhausted')
 
 
-def summary(identity, reply):
+def summary(repository, identity, reply):
     skipped = reply.get('state') == 'skipped' and reply.get('reason') == 'repository_not_enabled'
     heading = 'OCR dispatch skipped' if skipped else 'OCR dispatch accepted'
     if skipped:
@@ -213,7 +219,7 @@ def summary(identity, reply):
     else:
         details = ('Task persisted. The backend owns dispatch, recovery and result publication.\n'
                    'The separate ocr-review status reports the review verdict; enforcement is configured in Rulesets.\n')
-    text = (f"## {heading}\n\nRepository: `{identity['repository']}`; PR #{identity['pull_number']}\n\n"
+    text = (f"## {heading}\n\nRepository: `{repository}`; PR #{identity['pull_number']}\n\n"
             f"Head: `{identity['head_sha']}`\n\n"
             + details)
     if os.environ.get('GITHUB_STEP_SUMMARY'):
@@ -258,7 +264,7 @@ def submit():
             skipped = state == 'skipped' and reply.get('reason') == 'repository_not_enabled'
             if _telemetry:
                 _telemetry.finish('skipped' if skipped else 'accepted', 'repository_not_enabled' if skipped else None)
-            summary(identity, reply)
+            summary(os.environ['GITHUB_REPOSITORY'], identity, reply)
             if state == 'skipped' and reply.get('reason') == 'repository_not_enabled':
                 print('OCR dispatch skipped: repository_not_enabled.')
             else:

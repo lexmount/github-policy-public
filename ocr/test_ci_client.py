@@ -10,13 +10,14 @@ import urllib.error
 import ci_client as client
 import render_workflow
 
-IDENTITY = {'repository': 'lexmount/example', 'pull_number': 12, 'head_sha': 'a' * 40,
+REPOSITORY = 'lexmount/example'
+IDENTITY = {'repository_id': '42', 'pull_number': 12, 'head_sha': 'a' * 40,
             'base_sha': 'b' * 40, 'base_ref': 'release/company'}
 EVENT = {'pull_request': {'number': 12, 'state': 'open', 'draft': True,
                          'head': {'sha': IDENTITY['head_sha']},
                          'base': {'sha': IDENTITY['base_sha'], 'ref': IDENTITY['base_ref'],
-                                  'repo': {'full_name': IDENTITY['repository']}}}}
-ENV = {'GITHUB_EVENT_NAME': 'pull_request_target', 'GITHUB_REPOSITORY': IDENTITY['repository']}
+                                  'repo': {'full_name': REPOSITORY, 'id': 42}}}}
+ENV = {'GITHUB_EVENT_NAME': 'pull_request_target', 'GITHUB_REPOSITORY': REPOSITORY, 'GITHUB_REPOSITORY_ID': '42'}
 
 
 def reply(state='complete', **extra):
@@ -43,13 +44,21 @@ class WorkflowTests(unittest.TestCase):
                     {**ENV, 'GITHUB_REPOSITORY': 'outside/example'}]:
             with self.assertRaises(client.ReviewError): client.coordinates(EVENT, env)
 
+    def test_repository_id_is_required_and_bound_to_base_repo(self):
+        for value in ['', '0', '042', '４２', '43']:
+            with self.subTest(value=value), self.assertRaises(client.ReviewError):
+                client.coordinates(EVENT, {**ENV, 'GITHUB_REPOSITORY_ID': value})
+
+    def test_receipt_repository_name_is_informational(self):
+        client.check_identity(reply(repository='lexmount/renamed'), IDENTITY)
+
     def test_idempotency_changes_only_for_snapshot(self):
         self.assertEqual(client.request_id(IDENTITY), client.request_id(dict(reversed(list(IDENTITY.items())))))
-        for key in ['head_sha', 'base_sha', 'base_ref']:
+        for key in ['head_sha', 'base_sha', 'base_ref', 'repository_id']:
             self.assertNotEqual(client.request_id(IDENTITY), client.request_id({**IDENTITY, key: 'changed'}))
 
     def test_receipt_fences_stale_and_cross_repo_results(self):
-        for patch_data in [{'head_sha': 'c' * 40}, {'base_sha': 'c' * 40}, {'repository': 'lexmount/other'},
+        for patch_data in [{'head_sha': 'c' * 40}, {'base_sha': 'c' * 40}, {'repository_id': '43'}, {'repository_id': 42},
                            {'request_id': 'unrelated'}, {'schema': 'v0'}, {'pull_number': True}]:
             with self.assertRaises(client.ReviewError): client.check_identity(reply(**patch_data), IDENTITY)
         client.check_identity(reply(), IDENTITY)
