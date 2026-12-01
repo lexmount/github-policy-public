@@ -48,9 +48,7 @@ Structured results are collected asynchronously from Actions logs; the client ma
 
 ### PostgreSQL rollout
 
-Only `lexmount/OCR-Test-Public` sends to `ocr-ci-pg-submit` and
-`ocr-ci-pg-status` during the canary. Other repositories keep their existing
-workflow routes.
+The required workflow sends to `ocr-ci-pg-submit` and `ocr-ci-pg-status`.
 Publish those gateway routes and verify the new backend before updating the
 required workflow. To roll back, revert the workflow update to restore the
 previous paired routes. Reconcile requests already acknowledged by the new
