@@ -39,9 +39,12 @@ jobs:
           import urllib.request
 
           BASE_URL = 'https://n8n.cross.lexmount.cn/webhook/'
-          SUBMIT_PATH = 'ocr-ci-pg-submit'
-          STATUS_PATH = 'ocr-ci-pg-status'
-          OPERATIONS = {SUBMIT_PATH: 'ocr-ci-submit', STATUS_PATH: 'ocr-ci-status'}
+          SUBMIT_PATH = 'ocr-ci-submit'
+          STATUS_PATH = 'ocr-ci-status'
+          CANARY_REPOSITORY = 'lexmount/ocr-test-public'
+          CANARY_SUBMIT_PATH = 'ocr-ci-pg-submit'
+          CANARY_STATUS_PATH = 'ocr-ci-pg-status'
+          OPERATIONS = {CANARY_SUBMIT_PATH: SUBMIT_PATH, CANARY_STATUS_PATH: STATUS_PATH}
           SCHEMA = 'ocr-ci/v1'
           WAIT_STATES = {'accepted', 'dispatching', 'queued', 'running', 'retrying'}
           FAIL_STATES = {'failed', 'cancelled', 'superseded'}
@@ -255,6 +258,9 @@ jobs:
               with open(os.environ['GITHUB_EVENT_PATH']) as source:
                   event = json.load(source)
               identity = coordinates(event, os.environ)
+              submit_path, status_path = SUBMIT_PATH, STATUS_PATH
+              if identity['repository'] == CANARY_REPOSITORY:
+                  submit_path, status_path = CANARY_SUBMIT_PATH, CANARY_STATUS_PATH
               receipt = {'schema': SCHEMA, 'request_id': request_id(identity), **identity}
               if _telemetry:
                   _telemetry.context.update({**identity, 'request_id': receipt['request_id']})
@@ -272,7 +278,7 @@ jobs:
               if run_id.isdecimal() and run_attempt.isdecimal() and int(run_attempt) > 1:
                   payload['retry_key'] = run_id + ':' + run_attempt
               deadline = time.monotonic() + TIMEOUT
-              reply = post(SUBMIT_PATH, payload, token, deadline)
+              reply = post(submit_path, payload, token, deadline)
               last_state = None
               while True:
                   check_identity(reply, identity)
@@ -295,7 +301,7 @@ jobs:
                   if remaining <= 0:
                       raise ReviewError('OCR acceptance exceeded 90 seconds. Re-run to reuse the task.', 'ack_deadline_exceeded')
                   time.sleep(min(5, remaining))
-                  reply = post(STATUS_PATH, receipt, token, deadline)
+                  reply = post(status_path, receipt, token, deadline)
 
 
           def main():

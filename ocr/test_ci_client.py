@@ -97,6 +97,27 @@ class WorkflowTests(unittest.TestCase):
             with self.assertRaises(client.ReviewError): client.main()
             post.assert_not_called()
 
+    def test_only_public_canary_uses_postgres_submit_and_status(self):
+        canary = 'lexmount/OCR-Test-Public'
+        event = json.loads(json.dumps(EVENT))
+        event['pull_request']['base']['repo']['full_name'] = canary
+        with tempfile.TemporaryDirectory() as directory:
+            event_file = Path(directory) / 'event.json'
+            event_file.write_text(json.dumps(event))
+            env = {**ENV, 'GITHUB_REPOSITORY': canary, 'GITHUB_EVENT_PATH': str(event_file),
+                   'OCR_CI_TOKEN': 'fixture'}
+            receipt_identity = client.coordinates(event, env)
+            ack = {**receipt_identity, 'schema': client.SCHEMA,
+                   'request_id': client.request_id(receipt_identity), 'state': 'accepted'}
+            confirmed = dict(ack, contract_version=2, acceptance='accepted',
+                             scheduler='backend', durable=True, task_id='fixture')
+            with patch.dict(os.environ, env, clear=True), patch.object(
+                client, 'post', side_effect=[ack, confirmed]
+            ) as post, patch.object(client.time, 'sleep'):
+                self.assertEqual(client.main(), 0)
+            self.assertEqual([call.args[0] for call in post.call_args_list],
+                             ['ocr-ci-pg-submit', 'ocr-ci-pg-status'])
+
     def test_complete_submit_and_poll_flow_without_route(self):
         with tempfile.TemporaryDirectory() as directory:
             event = Path(directory) / 'event.json'; event.write_text(json.dumps(EVENT))
@@ -104,7 +125,7 @@ class WorkflowTests(unittest.TestCase):
                    'GITHUB_STEP_SUMMARY': str(Path(directory) / 'summary.md')}
             with patch.dict(os.environ, env, clear=True), patch.object(client, 'post', side_effect=[reply('accepted'), reply('queued', durable=True, status_published=True, task_id='task-1', commit_status='pending')]) as post, patch.object(client.time, 'sleep'):
                 self.assertEqual(client.main(), 0)
-                self.assertEqual([x.args[0] for x in post.call_args_list], ['ocr-ci-pg-submit', 'ocr-ci-pg-status'])
+                self.assertEqual([x.args[0] for x in post.call_args_list], ['ocr-ci-submit', 'ocr-ci-status'])
                 self.assertEqual(post.call_args_list[0].args[1]['github_event'], EVENT)
                 self.assertNotIn('github_event', post.call_args_list[1].args[1])
                 for call in post.call_args_list:
@@ -130,7 +151,7 @@ class WorkflowTests(unittest.TestCase):
                 with patch.object(client.time, 'sleep') as sleep:
                     self.assertEqual(client.main(), 0)
             self.assertEqual(post.call_count, 1)
-            self.assertEqual(post.call_args.args[0], 'ocr-ci-pg-submit')
+            self.assertEqual(post.call_args.args[0], 'ocr-ci-submit')
             sleep.assert_not_called()
             self.assertIn('OCR dispatch skipped', summary_file.read_text())
             self.assertIn('disabled for this repository', summary_file.read_text())
