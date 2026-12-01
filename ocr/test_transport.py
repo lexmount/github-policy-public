@@ -95,7 +95,7 @@ class TransportTests(unittest.TestCase):
             worker.join(timeout=2)
 
     def send(self):
-        return client.post('ocr-ci-submit', RECEIPT, 'secret-not-for-logs', time.monotonic() + 30)
+        return client.post(client.SUBMIT_PATH, RECEIPT, 'secret-not-for-logs', time.monotonic() + 30)
 
     def records(self, output):
         return [json.loads(line) for line in output.getvalue().splitlines()
@@ -113,7 +113,7 @@ class TransportTests(unittest.TestCase):
                     self.assertEqual(self.send(), ACK)
                 self.assertEqual(len(requests), 2)
                 self.assertEqual(requests[0], requests[1])
-                self.assertEqual(requests[0]['path'], '/ocr-ci-submit')
+                self.assertEqual(requests[0]['path'], '/ocr-ci-pg-submit')
                 records = self.records(output)
                 self.assertEqual([r['attempt'] for r in records], [1, 2])
                 self.assertEqual(records[0]['error'], error)
@@ -176,7 +176,7 @@ class TransportTests(unittest.TestCase):
         with self.gateway(['disconnect']) as requests, contextlib.redirect_stdout(io.StringIO()):
             with patch.object(client.time, 'monotonic', side_effect=[10, 10.5, 10.5, 11]), patch.object(client.time, 'sleep') as sleep:
                 with self.assertRaises(client.ReviewError):
-                    client.post('ocr-ci-submit', RECEIPT, 'secret', 11)
+                    client.post(client.SUBMIT_PATH, RECEIPT, 'secret', 11)
             self.assertEqual(len(requests), 1)
             self.assertEqual(sleep.call_args.args[0], 0.5)
 
@@ -204,7 +204,7 @@ class TransportTests(unittest.TestCase):
                    'GITHUB_RUN_ID': '123', 'GITHUB_RUN_ATTEMPT': '2'}
             with patch.dict(os.environ, env, clear=True), contextlib.redirect_stdout(io.StringIO()) as output, patch.object(client.time, 'sleep'):
                 self.assertEqual(client.main(), 0)
-            self.assertEqual([r['path'] for r in requests], ['/ocr-ci-submit', '/ocr-ci-submit'])
+            self.assertEqual([r['path'] for r in requests], ['/ocr-ci-pg-submit', '/ocr-ci-pg-submit'])
             payloads = [json.loads(r['body']) for r in requests]
             self.assertEqual(payloads[0], payloads[1])
             self.assertEqual(payloads[0]['github_event'], event)

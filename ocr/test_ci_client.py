@@ -84,7 +84,7 @@ class WorkflowTests(unittest.TestCase):
     def test_deadline_expires_before_another_request(self):
         with patch.object(client.urllib.request, 'build_opener') as opener:
             with self.assertRaises(client.ReviewError):
-                client.post('ocr-ci-status', {}, 'test', client.time.monotonic() - 1)
+                client.post(client.STATUS_PATH, {}, 'test', client.time.monotonic() - 1)
             opener.assert_not_called()
         with self.assertRaises(client.ReviewError): client.timeout_handler(None, None)
         self.assertEqual(client.TIMEOUT, 90)
@@ -104,7 +104,7 @@ class WorkflowTests(unittest.TestCase):
                    'GITHUB_STEP_SUMMARY': str(Path(directory) / 'summary.md')}
             with patch.dict(os.environ, env, clear=True), patch.object(client, 'post', side_effect=[reply('accepted'), reply('queued', durable=True, status_published=True, task_id='task-1', commit_status='pending')]) as post, patch.object(client.time, 'sleep'):
                 self.assertEqual(client.main(), 0)
-                self.assertEqual([x.args[0] for x in post.call_args_list], ['ocr-ci-submit', 'ocr-ci-status'])
+                self.assertEqual([x.args[0] for x in post.call_args_list], ['ocr-ci-pg-submit', 'ocr-ci-pg-status'])
                 self.assertEqual(post.call_args_list[0].args[1]['github_event'], EVENT)
                 self.assertNotIn('github_event', post.call_args_list[1].args[1])
                 for call in post.call_args_list:
@@ -115,7 +115,7 @@ class WorkflowTests(unittest.TestCase):
         error = urllib.error.HTTPError('https://example.invalid', 401, 'No', {}, io.BytesIO())
         with patch.object(client.urllib.request, 'build_opener') as opener:
             opener.return_value.open.side_effect = error
-            with self.assertRaises(client.ReviewError): client.post('ocr-ci-submit', {}, 'test', client.time.monotonic() + 60)
+            with self.assertRaises(client.ReviewError): client.post(client.SUBMIT_PATH, {}, 'test', client.time.monotonic() + 60)
             self.assertEqual(opener.return_value.open.call_count, 1)
 
     def test_unenrolled_repository_skip_ends_dispatch_without_polling(self):
@@ -130,7 +130,7 @@ class WorkflowTests(unittest.TestCase):
                 with patch.object(client.time, 'sleep') as sleep:
                     self.assertEqual(client.main(), 0)
             self.assertEqual(post.call_count, 1)
-            self.assertEqual(post.call_args.args[0], 'ocr-ci-submit')
+            self.assertEqual(post.call_args.args[0], 'ocr-ci-pg-submit')
             sleep.assert_not_called()
             self.assertIn('OCR dispatch skipped', summary_file.read_text())
             self.assertIn('disabled for this repository', summary_file.read_text())
@@ -139,7 +139,7 @@ class WorkflowTests(unittest.TestCase):
         error = urllib.error.HTTPError('https://example.invalid', 503, 'Unavailable', {}, io.BytesIO())
         with patch.object(client.urllib.request, 'build_opener') as opener, patch.object(client.time, 'sleep'):
             opener.return_value.open.side_effect = error
-            with self.assertRaises(client.ReviewError): client.post('ocr-ci-submit', {}, 'test', client.time.monotonic() + 60)
+            with self.assertRaises(client.ReviewError): client.post(client.SUBMIT_PATH, {}, 'test', client.time.monotonic() + 60)
             self.assertEqual(opener.return_value.open.call_count, 4)
 
     def test_bad_json_is_not_success(self):
@@ -148,7 +148,7 @@ class WorkflowTests(unittest.TestCase):
             response.status = 200
             response.headers = {}
             response.read.return_value = b'<html>proxy error</html>'
-            with self.assertRaises(client.ReviewError): client.post('ocr-ci-status', {}, 'test', client.time.monotonic() + 60)
+            with self.assertRaises(client.ReviewError): client.post(client.STATUS_PATH, {}, 'test', client.time.monotonic() + 60)
             self.assertEqual(opener.return_value.open.call_count, client.MAX_ATTEMPTS)
 
 

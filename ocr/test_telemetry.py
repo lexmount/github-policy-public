@@ -54,7 +54,7 @@ class TelemetryTests(unittest.TestCase):
         with patch.object(client.urllib.request, 'build_opener') as opener, patch.object(client.time, 'sleep'), contextlib.redirect_stdout(io.StringIO()) as output:
             opener.return_value.open.side_effect = urllib.error.URLError(TimeoutError('socket timeout'))
             with self.assertRaises(client.ReviewError) as caught:
-                client.post('ocr-ci-submit', {}, 'must-not-leak', client.time.monotonic()+90)
+                client.post(client.SUBMIT_PATH, {}, 'must-not-leak', client.time.monotonic()+90)
             self.assertEqual(caught.exception.code, 'gateway_retries_exhausted')
             self.assertEqual(opener.return_value.open.call_count, 4)
         self.assertTrue(all(json.loads(line)['error_code'] == 'http_timeout' for line in output.getvalue().splitlines()))
