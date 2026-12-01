@@ -84,7 +84,7 @@ class WorkflowTests(unittest.TestCase):
     def test_deadline_expires_before_another_request(self):
         with patch.object(client.urllib.request, 'build_opener') as opener:
             with self.assertRaises(client.ReviewError):
-                client.post(client.STATUS_PATH, {}, 'test', client.time.monotonic() - 1)
+                client.post('ocr-ci-status', {}, 'test', client.time.monotonic() - 1)
             opener.assert_not_called()
         with self.assertRaises(client.ReviewError): client.timeout_handler(None, None)
         self.assertEqual(client.TIMEOUT, 90)
@@ -96,27 +96,6 @@ class WorkflowTests(unittest.TestCase):
         with patch.dict(os.environ, {}, clear=True), patch.object(client, 'post') as post:
             with self.assertRaises(client.ReviewError): client.main()
             post.assert_not_called()
-
-    def test_only_public_canary_uses_postgres_submit_and_status(self):
-        canary = 'lexmount/OCR-Test-Public'
-        event = json.loads(json.dumps(EVENT))
-        event['pull_request']['base']['repo']['full_name'] = canary
-        with tempfile.TemporaryDirectory() as directory:
-            event_file = Path(directory) / 'event.json'
-            event_file.write_text(json.dumps(event))
-            env = {**ENV, 'GITHUB_REPOSITORY': canary, 'GITHUB_EVENT_PATH': str(event_file),
-                   'OCR_CI_TOKEN': 'fixture'}
-            receipt_identity = client.coordinates(event, env)
-            ack = {**receipt_identity, 'schema': client.SCHEMA,
-                   'request_id': client.request_id(receipt_identity), 'state': 'accepted'}
-            confirmed = dict(ack, contract_version=2, acceptance='accepted',
-                             scheduler='backend', durable=True, task_id='fixture')
-            with patch.dict(os.environ, env, clear=True), patch.object(
-                client, 'post', side_effect=[ack, confirmed]
-            ) as post, patch.object(client.time, 'sleep'):
-                self.assertEqual(client.main(), 0)
-            self.assertEqual([call.args[0] for call in post.call_args_list],
-                             ['ocr-ci-pg-submit', 'ocr-ci-pg-status'])
 
     def test_complete_submit_and_poll_flow_without_route(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -136,7 +115,7 @@ class WorkflowTests(unittest.TestCase):
         error = urllib.error.HTTPError('https://example.invalid', 401, 'No', {}, io.BytesIO())
         with patch.object(client.urllib.request, 'build_opener') as opener:
             opener.return_value.open.side_effect = error
-            with self.assertRaises(client.ReviewError): client.post(client.SUBMIT_PATH, {}, 'test', client.time.monotonic() + 60)
+            with self.assertRaises(client.ReviewError): client.post('ocr-ci-submit', {}, 'test', client.time.monotonic() + 60)
             self.assertEqual(opener.return_value.open.call_count, 1)
 
     def test_unenrolled_repository_skip_ends_dispatch_without_polling(self):
@@ -160,7 +139,7 @@ class WorkflowTests(unittest.TestCase):
         error = urllib.error.HTTPError('https://example.invalid', 503, 'Unavailable', {}, io.BytesIO())
         with patch.object(client.urllib.request, 'build_opener') as opener, patch.object(client.time, 'sleep'):
             opener.return_value.open.side_effect = error
-            with self.assertRaises(client.ReviewError): client.post(client.SUBMIT_PATH, {}, 'test', client.time.monotonic() + 60)
+            with self.assertRaises(client.ReviewError): client.post('ocr-ci-submit', {}, 'test', client.time.monotonic() + 60)
             self.assertEqual(opener.return_value.open.call_count, 4)
 
     def test_bad_json_is_not_success(self):
@@ -169,7 +148,7 @@ class WorkflowTests(unittest.TestCase):
             response.status = 200
             response.headers = {}
             response.read.return_value = b'<html>proxy error</html>'
-            with self.assertRaises(client.ReviewError): client.post(client.STATUS_PATH, {}, 'test', client.time.monotonic() + 60)
+            with self.assertRaises(client.ReviewError): client.post('ocr-ci-status', {}, 'test', client.time.monotonic() + 60)
             self.assertEqual(opener.return_value.open.call_count, client.MAX_ATTEMPTS)
 
 

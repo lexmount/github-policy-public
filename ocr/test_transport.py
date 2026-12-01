@@ -95,7 +95,7 @@ class TransportTests(unittest.TestCase):
             worker.join(timeout=2)
 
     def send(self):
-        return client.post(client.SUBMIT_PATH, RECEIPT, 'secret-not-for-logs', time.monotonic() + 30)
+        return client.post('ocr-ci-submit', RECEIPT, 'secret-not-for-logs', time.monotonic() + 30)
 
     def records(self, output):
         return [json.loads(line) for line in output.getvalue().splitlines()
@@ -176,7 +176,7 @@ class TransportTests(unittest.TestCase):
         with self.gateway(['disconnect']) as requests, contextlib.redirect_stdout(io.StringIO()):
             with patch.object(client.time, 'monotonic', side_effect=[10, 10.5, 10.5, 11]), patch.object(client.time, 'sleep') as sleep:
                 with self.assertRaises(client.ReviewError):
-                    client.post(client.SUBMIT_PATH, RECEIPT, 'secret', 11)
+                    client.post('ocr-ci-submit', RECEIPT, 'secret', 11)
             self.assertEqual(len(requests), 1)
             self.assertEqual(sleep.call_args.args[0], 0.5)
 

@@ -15,12 +15,6 @@ import urllib.error
 import urllib.request
 
 BASE_URL = 'https://n8n.cross.lexmount.cn/webhook/'
-SUBMIT_PATH = 'ocr-ci-submit'
-STATUS_PATH = 'ocr-ci-status'
-CANARY_REPOSITORY = 'lexmount/ocr-test-public'
-CANARY_SUBMIT_PATH = 'ocr-ci-pg-submit'
-CANARY_STATUS_PATH = 'ocr-ci-pg-status'
-OPERATIONS = {CANARY_SUBMIT_PATH: SUBMIT_PATH, CANARY_STATUS_PATH: STATUS_PATH}
 SCHEMA = 'ocr-ci/v1'
 WAIT_STATES = {'accepted', 'dispatching', 'queued', 'running', 'retrying'}
 FAIL_STATES = {'failed', 'cancelled', 'superseded'}
@@ -141,7 +135,7 @@ def timeout_handler(signum, frame):
 
 
 def log_request(path, payload, attempt, started, status, error=None, retry_delay=None, error_code=None):
-    record = {'event': 'ocr_gateway_request', 'operation': OPERATIONS.get(path, path),
+    record = {'event': 'ocr_gateway_request', 'operation': path,
               'request_id': payload.get('request_id'), 'attempt': attempt,
               'elapsed_ms': round((time.monotonic() - started) * 1000),
               'http_status': status, 'error': error, 'retry_delay_seconds': retry_delay}
@@ -234,9 +228,6 @@ def submit():
     with open(os.environ['GITHUB_EVENT_PATH']) as source:
         event = json.load(source)
     identity = coordinates(event, os.environ)
-    submit_path, status_path = SUBMIT_PATH, STATUS_PATH
-    if identity['repository'] == CANARY_REPOSITORY:
-        submit_path, status_path = CANARY_SUBMIT_PATH, CANARY_STATUS_PATH
     receipt = {'schema': SCHEMA, 'request_id': request_id(identity), **identity}
     if _telemetry:
         _telemetry.context.update({**identity, 'request_id': receipt['request_id']})
@@ -254,7 +245,7 @@ def submit():
     if run_id.isdecimal() and run_attempt.isdecimal() and int(run_attempt) > 1:
         payload['retry_key'] = run_id + ':' + run_attempt
     deadline = time.monotonic() + TIMEOUT
-    reply = post(submit_path, payload, token, deadline)
+    reply = post('ocr-ci-submit', payload, token, deadline)
     last_state = None
     while True:
         check_identity(reply, identity)
@@ -277,7 +268,7 @@ def submit():
         if remaining <= 0:
             raise ReviewError('OCR acceptance exceeded 90 seconds. Re-run to reuse the task.', 'ack_deadline_exceeded')
         time.sleep(min(5, remaining))
-        reply = post(status_path, receipt, token, deadline)
+        reply = post('ocr-ci-status', receipt, token, deadline)
 
 
 def main():
