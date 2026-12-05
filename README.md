@@ -45,3 +45,11 @@ Durable acceptance confirms backend scheduling responsibility, independently of 
 ## Audit telemetry
 
 Structured results are collected asynchronously from Actions logs; the client makes no audit reporting request. See [the telemetry contract](ocr/telemetry.md).
+
+### PostgreSQL rollout
+
+The required workflow sends to `ocr-ci-pg-submit` and `ocr-ci-pg-status`.
+Publish those gateway routes and verify the new backend before updating the
+required workflow. To roll back, revert the workflow update to restore the
+previous paired routes. Reconcile requests already acknowledged by the new
+backend before retrying them on the previous one.
