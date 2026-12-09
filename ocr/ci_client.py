@@ -129,7 +129,7 @@ def verdict(reply):
     expected = {'success', 'failure'} if state in {'complete', 'skipped'} else {'pending'}
     if reply.get('commit_status') not in expected:
         raise ReviewError('Missing authoritative OCR commit status.')
-    # This gate confirms dispatch only. Rulesets may separately require lex-review to enforce the verdict.
+    # This gate confirms dispatch only. Rulesets may separately require LexReview to enforce the verdict.
     return 0
 
 
@@ -215,7 +215,7 @@ def summary(identity, reply):
         details = 'Automatic review is disabled for this repository. Dispatch skipped by repository policy.\n'
     else:
         details = ('Task persisted. The backend owns dispatch, recovery and result publication.\n'
-                   'The separate lex-review status reports the review verdict; enforcement is configured in Rulesets.\n')
+                   'The separate LexReview status reports the review verdict; enforcement is configured in Rulesets.\n')
     text = (f"## {heading}\n\nRepository: `{identity['repository']}`; PR #{identity['pull_number']}\n\n"
             f"Head: `{identity['head_sha']}`\n\n"
             + details)
@@ -265,7 +265,7 @@ def submit():
             if state == 'skipped' and reply.get('reason') == 'repository_not_enabled':
                 print('LexReview dispatch skipped: repository_not_enabled.')
             else:
-                print('LexReview dispatch accepted; the separate lex-review status reports the review verdict.')
+                print('LexReview dispatch accepted; the separate LexReview status reports the review verdict.')
             return result
         remaining = deadline - time.monotonic()
         if remaining <= 0:
