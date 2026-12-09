@@ -29,7 +29,7 @@ class WorkflowTests(unittest.TestCase):
     def test_embedded_workflow_matches_tested_client(self):
         self.assertEqual((render_workflow.ROOT / '.github/workflows/codex-code-review.yml').read_text(),
                          render_workflow.rendered())
-        self.assertIn('\nname: OCR Dispatch\n', render_workflow.rendered())
+        self.assertIn('\nname: lex-review-dispatch\n', render_workflow.rendered())
 
     def test_base_branch_and_drafts_are_not_filtered(self):
         self.assertEqual(client.coordinates(EVENT, ENV), IDENTITY)
