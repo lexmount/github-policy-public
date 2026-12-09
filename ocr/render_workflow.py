@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   ocr-review:
-    name: OCR dispatch
+    name: LexReview dispatch
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
