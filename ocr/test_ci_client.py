@@ -30,6 +30,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual((render_workflow.ROOT / '.github/workflows/codex-code-review.yml').read_text(),
                          render_workflow.rendered())
         self.assertIn('\nname: lex-review-dispatch\n', render_workflow.rendered())
+        self.assertIn('    name: LexReview dispatch\n', render_workflow.rendered())
 
     def test_base_branch_and_drafts_are_not_filtered(self):
         self.assertEqual(client.coordinates(EVENT, ENV), IDENTITY)
@@ -109,7 +110,7 @@ class WorkflowTests(unittest.TestCase):
                 self.assertNotIn('github_event', post.call_args_list[1].args[1])
                 for call in post.call_args_list:
                     self.assertNotIn('route', call.args[1])
-                self.assertIn('separate ocr-review', (Path(directory) / 'summary.md').read_text())
+                self.assertIn('separate lex-review', (Path(directory) / 'summary.md').read_text())
 
     def test_gateway_401_is_not_retried(self):
         error = urllib.error.HTTPError('https://example.invalid', 401, 'No', {}, io.BytesIO())
@@ -132,7 +133,7 @@ class WorkflowTests(unittest.TestCase):
             self.assertEqual(post.call_count, 1)
             self.assertEqual(post.call_args.args[0], 'ocr-ci-pg-submit')
             sleep.assert_not_called()
-            self.assertIn('OCR dispatch skipped', summary_file.read_text())
+            self.assertIn('LexReview dispatch skipped', summary_file.read_text())
             self.assertIn('disabled for this repository', summary_file.read_text())
 
     def test_gateway_503_has_bounded_retries(self):
